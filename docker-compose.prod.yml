@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: crm-postgres-prod
+    restart: always
+    environment:
+      POSTGRES_USER: crm_prod_user
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: crm_production
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    container_name: crm-redis-prod
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: crm-web-app
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: "postgresql://crm_prod_user:${POSTGRES_PASSWORD}@postgres:5432/crm_production?schema=public"
+      NEXTAUTH_URL: "https://crm.youragency.com"
+      NEXTAUTH_SECRET: "${NEXTAUTH_SECRET:?set NEXTAUTH_SECRET in .env}"
+      APP_URL: "https://crm.youragency.com"
+      APP_NAME: "Client Acquisition Platform"
+      DAILY_EMAIL_LIMIT: "100"
+      DAILY_AI_CALL_LIMIT: "500"
+    depends_on:
+      - postgres
+      - redis
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: crm-background-worker
+    restart: always
+    command: ["npm", "run", "worker"]
+    environment:
+      DATABASE_URL: "postgresql://crm_prod_user:${POSTGRES_PASSWORD}@postgres:5432/crm_production?schema=public"
+      APP_URL: "https://crm.youragency.com"
+      DAILY_EMAIL_LIMIT: "100"
+      DAILY_AI_CALL_LIMIT: "500"
+    depends_on:
+      - postgres
+      - redis
+
+volumes:
+  pgdata:
+  redisdata:

@@ -1,0 +1,811 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// ENUMS
+// ──────────────────────────────────────────────────────────────────────────
+
+enum ResearchStatus {
+  NOT_STARTED
+  QUEUED
+  FETCHING
+  PARSING
+  COMPLETED
+  FAILED
+  BLOCKED
+}
+
+enum ObservationSource {
+  VERIFIED
+  UNVERIFIED
+}
+
+enum ObservationCategory {
+  WEBSITE_UX
+  MOBILE
+  SEO
+  CONTACT
+  ADMISSIONS
+  ENQUIRY
+  APPOINTMENT
+  EVENTS
+  NEWS
+  GALLERY
+  TESTIMONIALS
+  FAQ
+  ACCESSIBILITY
+  PERFORMANCE
+  OTHER
+}
+
+enum ClaimKind {
+  STRENGTH
+  WEAKNESS
+  MISSING_FEATURE
+  OPPORTUNITY
+  RECOMMENDATION
+  EXPECTED_BENEFIT
+}
+
+enum JobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  RETRYING
+}
+
+enum Priority {
+  HIGH
+  MEDIUM
+  LOW
+  NOT_PRIORITY
+}
+
+enum OutreachStatus {
+  NOT_CONTACTED
+  EMAIL_DRAFTED
+  EMAIL_APPROVED
+  EMAIL_SENT
+  REPLIED
+  BOUNCED
+  UNSUBSCRIBED
+}
+
+enum DemoStatus {
+  NOT_GENERATED
+  GENERATING
+  GENERATED
+  PUBLISHED
+  FAILED
+}
+
+enum ProposalStatus {
+  DRAFT
+  PUBLISHED
+  VIEWED
+  REQUESTED_CONSULTATION
+  REQUESTED_PROPOSAL
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+}
+
+enum EmailStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  SENDING
+  SENT
+  FAILED
+  BOUNCED
+}
+
+enum EmailEventType {
+  SENT
+  DELIVERED
+  OPENED
+  CLICKED
+  BOUNCED
+  COMPLAINED
+  UNSUBSCRIBED
+}
+
+enum SuppressionReason {
+  UNSUBSCRIBED
+  HARD_BOUNCE
+  MANUAL
+  COMPLAINED
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  RESCHEDULED
+  CANCELLED
+  COMPLETED
+}
+
+enum CrmStage {
+  NEW
+  RESEARCHED
+  SHORTLISTED
+  CONTACTED
+  DEMO_VIEWED
+  REPLIED
+  CONSULTATION_BOOKED
+  PROPOSAL_SENT
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum DealStatus {
+  OPEN
+  WON
+  LOST
+}
+
+enum ServiceTier {
+  BASIC
+  PROFESSIONAL
+  ADVANCED
+  CUSTOM
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentMethod {
+  BANK_TRANSFER
+  CASH
+  UPI
+  CARD_OFFLINE
+  OTHER
+}
+
+enum BillingCycle {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAUSED
+  CANCELLED
+  EXPIRED
+}
+
+enum ProspectSourceType {
+  MANUAL
+  CSV_IMPORT
+  API_DIRECTORY
+  OTHER
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// AUTH / USERS
+// ──────────────────────────────────────────────────────────────────────────
+
+model Role {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  description String?
+  permissions Json?
+  createdAt   DateTime @default(now())
+  users       User[]
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  roleId       String
+  role         Role      @relation(fields: [roleId], references: [id])
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  createdProspects  Prospect[]           @relation("ProspectCreatedBy")
+  triggeredResearch ResearchRun[]
+  scoreOverrides    LeadScore[]
+  approvedEmails    Email[]              @relation("EmailApprovedBy")
+  recordedPayments  Payment[]
+  crmChanges        CrmStageHistory[]
+  activityLogs      ActivityLog[]
+  settingsUpdated   SystemSetting[]
+  passwordResets    PasswordResetToken[]
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// PROSPECTS
+// ──────────────────────────────────────────────────────────────────────────
+
+model IndustryType {
+  id            String         @id @default(uuid())
+  code          String         @unique
+  label         String
+  isActive      Boolean        @default(true)
+  createdAt     DateTime       @default(now())
+  prospects     Prospect[]
+  demoTemplates DemoTemplate[]
+}
+
+model Prospect {
+  id              String       @id @default(uuid())
+  institutionName String
+  industryTypeId  String
+  industryType    IndustryType @relation(fields: [industryTypeId], references: [id])
+
+  addressLine String?
+  city        String?
+  state       String?
+  country     String?
+  postalCode  String?
+
+  websiteUrl    String?
+  websiteDomain String? @unique
+  dedupeKey     String
+
+  contactEmail String?
+  contactPhone String?
+  socialLinks  Json?
+
+  researchStatus    ResearchStatus      @default(NOT_STARTED)
+  outreachStatus    OutreachStatus      @default(NOT_CONTACTED)
+  demoStatus        DemoStatus          @default(NOT_GENERATED)
+  appointmentStatus AppointmentStatus?
+  crmStage          CrmStage            @default(NEW)
+
+  notes String?
+
+  isArchived Boolean @default(false)
+
+  createdById String?
+  createdBy   User?    @relation("ProspectCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  contacts      ProspectContact[]
+  sources       ProspectSource[]
+  researchRuns  ResearchRun[]
+  observations  ResearchObservation[]
+  aiAnalyses    AiAnalysis[]
+  leadScores    LeadScore[]
+  demos         Demo[]
+  proposals     Proposal[]
+  campaignLinks CampaignProspect[]
+  emails        Email[]
+  appointments  Appointment[]
+  stageHistory  CrmStageHistory[]
+  deals         Deal[]
+  invoices      Invoice[]
+  subscriptions Subscription[]
+
+  @@index([dedupeKey])
+  @@index([crmStage])
+  @@index([outreachStatus])
+  @@index([researchStatus])
+}
+
+model ProspectContact {
+  id         String   @id @default(uuid())
+  prospectId String
+  prospect   Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  name       String
+  title      String?
+  email      String?
+  phone      String?
+  isPrimary  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([prospectId])
+}
+
+model ProspectSource {
+  id              String             @id @default(uuid())
+  prospectId      String
+  prospect        Prospect           @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  sourceType      ProspectSourceType
+  sourceName      String
+  sourceReference String?
+  importedById    String?
+  rawData         Json?
+  createdAt       DateTime           @default(now())
+
+  @@index([prospectId])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// RESEARCH
+// ──────────────────────────────────────────────────────────────────────────
+
+model ResearchRun {
+  id            String         @id @default(uuid())
+  prospectId    String
+  prospect      Prospect       @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  status        ResearchStatus @default(QUEUED)
+  pagesFetched  Int            @default(0)
+  startedAt     DateTime?
+  completedAt   DateTime?
+  failureReason String?
+  triggeredById String?
+  triggeredBy   User?          @relation(fields: [triggeredById], references: [id])
+  createdAt     DateTime       @default(now())
+
+  observations ResearchObservation[]
+  aiAnalyses   AiAnalysis[]
+
+  @@index([prospectId])
+  @@index([status])
+}
+
+model ResearchObservation {
+  id               String              @id @default(uuid())
+  researchRunId    String
+  researchRun      ResearchRun         @relation(fields: [researchRunId], references: [id], onDelete: Cascade)
+  prospectId       String
+  prospect         Prospect            @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  category         ObservationCategory
+  key              String
+  value            Json
+  source           ObservationSource
+  sourceReference  String?
+  confidence       Float?
+  reasonUnverified String?
+  createdAt        DateTime            @default(now())
+
+  @@index([prospectId])
+  @@index([researchRunId])
+  @@index([category])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// AI ANALYSIS & SCORING
+// ──────────────────────────────────────────────────────────────────────────
+
+model AiAnalysis {
+  id            String      @id @default(uuid())
+  prospectId    String
+  prospect      Prospect    @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  researchRunId String
+  researchRun   ResearchRun @relation(fields: [researchRunId], references: [id])
+  model         String
+  promptVersion String
+  status        JobStatus   @default(QUEUED)
+  rawResponse   Json?
+  contentHash   String
+  createdAt     DateTime    @default(now())
+
+  claims     AiAnalysisClaim[]
+  leadScores LeadScore[]
+
+  @@index([prospectId])
+  @@index([contentHash])
+}
+
+model AiAnalysisClaim {
+  id                    String     @id @default(uuid())
+  aiAnalysisId          String
+  aiAnalysis            AiAnalysis @relation(fields: [aiAnalysisId], references: [id], onDelete: Cascade)
+  kind                  ClaimKind
+  text                  String
+  relatedObservationIds Json
+  createdAt             DateTime   @default(now())
+
+  @@index([aiAnalysisId])
+}
+
+model LeadScore {
+  id         String     @id @default(uuid())
+  prospectId String
+  prospect   Prospect   @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  aiAnalysisId String?
+  aiAnalysis AiAnalysis? @relation(fields: [aiAnalysisId], references: [id])
+
+  websiteOpportunityScore  Int
+  missingFeaturesScore     Int
+  businessOpportunityScore Int
+  modernizationNeedScore   Int
+  contactabilityScore      Int
+  aiTotalScore             Int
+  explanation              Json
+
+  finalScore     Int
+  priority       Priority
+  overriddenById String?
+  overriddenBy   User?    @relation(fields: [overriddenById], references: [id])
+  overrideReason String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([prospectId])
+  @@index([priority])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// DEMOS & PROPOSALS
+// ──────────────────────────────────────────────────────────────────────────
+
+model DemoTemplate {
+  id              String        @id @default(uuid())
+  name            String
+  slug            String        @unique
+  description     String?
+  industryTypeId  String?
+  industryType    IndustryType? @relation(fields: [industryTypeId], references: [id])
+  sections        Json
+  previewImageUrl String?
+  isActive        Boolean       @default(true)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  demos Demo[]
+}
+
+model Demo {
+  id             String       @id @default(uuid())
+  prospectId     String
+  prospect       Prospect     @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  demoTemplateId String
+  demoTemplate   DemoTemplate @relation(fields: [demoTemplateId], references: [id])
+  content        Json
+  status         DemoStatus   @default(NOT_GENERATED)
+  publicSlug     String       @unique
+  generatedBy    String
+  failureReason  String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  proposals Proposal[]
+
+  @@index([prospectId])
+}
+
+model Proposal {
+  id                   String         @id @default(uuid())
+  prospectId           String
+  prospect             Prospect       @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  demoId               String
+  demo                 Demo           @relation(fields: [demoId], references: [id])
+  slug                 String         @unique
+  observationsSnapshot Json
+  analysisSnapshot     Json
+  recommendedServiceId String?
+  recommendedService   Service?       @relation(fields: [recommendedServiceId], references: [id])
+  status               ProposalStatus @default(DRAFT)
+  viewCount            Int            @default(0)
+  ctaClicks            Int            @default(0)
+  firstViewedAt        DateTime?
+  lastViewedAt         DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  emails Email[]
+
+  @@index([prospectId])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// CAMPAIGNS & EMAIL
+// ──────────────────────────────────────────────────────────────────────────
+
+model Campaign {
+  id             String         @id @default(uuid())
+  name           String
+  description    String?
+  status         CampaignStatus @default(DRAFT)
+  dailySendLimit Int            @default(50)
+  createdById    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  prospects CampaignProspect[]
+  emails    Email[]
+}
+
+model CampaignProspect {
+  id         String   @id @default(uuid())
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  prospectId String
+  prospect   Prospect @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  addedAt    DateTime @default(now())
+
+  @@unique([campaignId, prospectId])
+}
+
+model Email {
+  id         String    @id @default(uuid())
+  prospectId String
+  prospect   Prospect  @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  campaignId String?
+  campaign   Campaign? @relation(fields: [campaignId], references: [id])
+  proposalId String?
+  proposal   Proposal? @relation(fields: [proposalId], references: [id])
+
+  subject     String
+  bodyHtml    String
+  bodyText    String
+  status      EmailStatus @default(DRAFT)
+  generatedBy String
+
+  approvedById String?
+  approvedBy   User?     @relation("EmailApprovedBy", fields: [approvedById], references: [id])
+  approvedAt   DateTime?
+
+  sentAt            DateTime?
+  providerMessageId String?
+  failureReason     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  events EmailEvent[]
+
+  @@index([prospectId])
+  @@index([status])
+}
+
+model EmailEvent {
+  id         String         @id @default(uuid())
+  emailId    String
+  email      Email          @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  type       EmailEventType
+  occurredAt DateTime
+  metadata   Json?
+  createdAt  DateTime       @default(now())
+
+  @@index([emailId])
+}
+
+model SuppressionListEntry {
+  id        String            @id @default(uuid())
+  email     String            @unique
+  reason    SuppressionReason
+  createdAt DateTime          @default(now())
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// APPOINTMENTS
+// ──────────────────────────────────────────────────────────────────────────
+
+model Appointment {
+  id           String    @id @default(uuid())
+  prospectId   String?
+  prospect     Prospect? @relation(fields: [prospectId], references: [id])
+  bookingToken String    @unique
+
+  name            String
+  institutionName String?
+  email           String
+  phone           String?
+
+  scheduledStartAt DateTime
+  scheduledEndAt   DateTime
+  timezone         String
+  purpose          String?
+
+  status         AppointmentStatus @default(PENDING)
+  reminderSentAt DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([prospectId])
+  @@index([scheduledStartAt])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// CRM / DEALS
+// ──────────────────────────────────────────────────────────────────────────
+
+model CrmStageHistory {
+  id          String    @id @default(uuid())
+  prospectId  String
+  prospect    Prospect  @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  fromStage   CrmStage?
+  toStage     CrmStage
+  changedById String?
+  changedBy   User?     @relation(fields: [changedById], references: [id])
+  note        String?
+  changedAt   DateTime  @default(now())
+
+  @@index([prospectId])
+}
+
+model Deal {
+  id                String     @id @default(uuid())
+  prospectId        String
+  prospect          Prospect   @relation(fields: [prospectId], references: [id], onDelete: Cascade)
+  serviceId         String?
+  service           Service?   @relation(fields: [serviceId], references: [id])
+  title             String
+  value             Decimal    @db.Decimal(12, 2)
+  currency          String     @default("INR")
+  status            DealStatus @default(OPEN)
+  expectedCloseDate DateTime?
+  wonAt             DateTime?
+  lostAt            DateTime?
+  lostReason        String?
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+
+  invoices Invoice[]
+
+  @@index([prospectId])
+  @@index([status])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// SERVICES, INVOICING, PAYMENTS, SUBSCRIPTIONS
+// ──────────────────────────────────────────────────────────────────────────
+
+model Service {
+  id                   String      @id @default(uuid())
+  name                 String
+  tier                 ServiceTier
+  featuresJson         Json
+  price                Decimal     @db.Decimal(12, 2)
+  currency             String      @default("INR")
+  deliveryEstimateDays Int?
+  maintenanceFee       Decimal?    @db.Decimal(12, 2)
+  notes                String?
+  isActive             Boolean     @default(true)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  deals     Deal[]
+  proposals Proposal[]
+}
+
+model Invoice {
+  id            String        @id @default(uuid())
+  dealId        String?
+  deal          Deal?         @relation(fields: [dealId], references: [id])
+  prospectId    String
+  prospect      Prospect      @relation(fields: [prospectId], references: [id])
+  invoiceNumber String        @unique
+  amount        Decimal       @db.Decimal(12, 2)
+  currency      String        @default("INR")
+  status        InvoiceStatus @default(DRAFT)
+  issuedAt      DateTime?
+  dueAt         DateTime?
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  payments Payment[]
+
+  @@index([prospectId])
+}
+
+model Payment {
+  id           String        @id @default(uuid())
+  invoiceId    String
+  invoice      Invoice       @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount       Decimal       @db.Decimal(12, 2)
+  currency     String        @default("INR")
+  method       PaymentMethod
+  reference    String?
+  paidAt       DateTime
+  recordedById String?
+  recordedBy   User?         @relation(fields: [recordedById], references: [id])
+  createdAt    DateTime      @default(now())
+
+  @@index([invoiceId])
+}
+
+model Subscription {
+  id           String             @id @default(uuid())
+  prospectId   String
+  prospect     Prospect           @relation(fields: [prospectId], references: [id])
+  serviceName  String
+  billingCycle BillingCycle
+  amount       Decimal            @db.Decimal(12, 2)
+  currency     String             @default("INR")
+  status       SubscriptionStatus @default(ACTIVE)
+  startDate    DateTime
+  renewalDate  DateTime
+  cancelledAt  DateTime?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([prospectId])
+  @@index([status])
+}
+
+// ──────────────────────────────────────────────────────────────────────────
+// PLATFORM: AUDIT, SETTINGS, AI COST TRACKING, JOB QUEUE
+// ──────────────────────────────────────────────────────────────────────────
+
+model ActivityLog {
+  id            String   @id @default(uuid())
+  userId        String?
+  user          User?    @relation(fields: [userId], references: [id])
+  action        String
+  entityType    String
+  entityId      String
+  previousValue Json?
+  newValue      Json?
+  ipAddress     String?
+  createdAt     DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       Json
+  description String?
+  updatedById String?
+  updatedBy   User?    @relation(fields: [updatedById], references: [id])
+  updatedAt   DateTime @updatedAt
+}
+
+model AiUsageLog {
+  id           String   @id @default(uuid())
+  jobType      String
+  entityId     String
+  model        String
+  inputTokens  Int
+  outputTokens Int
+  costEstimate Decimal  @db.Decimal(10, 4)
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+// Postgres-backed background job queue (MVP alternative to a Redis/BullMQ
+// queue — see docs/01-system-architecture.md §6 note). The worker process
+// polls this table; the web app only ever inserts rows, never processes them
+// inline, so request handlers stay non-blocking.
+model BackgroundJob {
+  id          String    @id @default(uuid())
+  type        String
+  payload     Json
+  status      JobStatus @default(QUEUED)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  runAfter    DateTime  @default(now())
+  lastError   String?
+  result      Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([status, runAfter])
+  @@index([type])
+}
